@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/gogf/gf/v2/util/guid"
 )
 
 const (
@@ -27,6 +29,12 @@ const (
 	SendTimeout  = 15   // Send timeout duration (seconds)
 	LockKey      = "api_mail_queue_lock"
 	LockTimeout  = 60 * 2 // Lock timeout duration (seconds)
+
+	// SET EX always overwrites the key, so overlapping runs must acquire it
+	// with NX and only release/renew it while it still holds their token.
+	apiMailLockScript   = `if redis.call("SET", KEYS[1], ARGV[1], "NX", "EX", ARGV[2]) then return 1 else return 0 end`
+	apiMailUnlockScript = `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end`
+	apiMailRenewScript  = `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("EXPIRE", KEYS[1], ARGV[2]) else return 0 end`
 )
 
 type ApiMailLog struct {
@@ -150,23 +158,18 @@ func (p *WorkerPool) processMail(ctx context.Context, log ApiMailLog) {
 
 // Queue processing with distributed lock
 func ProcessApiMailQueueWithLock(ctx context.Context) {
-	// Attempt to acquire the distributed lock
-	err := g.Redis().SetEX(ctx, LockKey, "1", LockTimeout)
+	// Attempt to acquire the distributed lock without stealing it from a run
+	// that is still sending a large queue.
+	token := guid.S()
+	res, err := g.Redis().Eval(ctx, apiMailLockScript, 1, []string{LockKey}, []interface{}{token, LockTimeout})
 	if err != nil {
 		g.Log().Error(ctx, "Failed to acquire lock:", err)
 		return
 	}
-	//if !locked {
-	//	g.Log().Warning(ctx, "Another instance is processing the mail queue")
-	//	return
-	//}
-
-	// // Set expiration time
-	// g.Redis().Expire(ctx, LockKey, int64(LockTimeout))
-
-	// defer func() {
-	// 	g.Redis().Del(ctx, LockKey)
-	// }()
+	if gconv.Int(res) != 1 {
+		g.Log().Warning(ctx, "Another instance is processing the mail queue")
+		return
+	}
 
 	// Start the goroutine for lease renewal
 	stopRenew := make(chan struct{})
@@ -176,8 +179,10 @@ func ProcessApiMailQueueWithLock(ctx context.Context) {
 		for {
 			select {
 			case <-ticker.C:
-				// Renewal lock
-				g.Redis().Expire(ctx, LockKey, int64(LockTimeout))
+				// Renew only while this run still owns the lock.
+				if _, err := g.Redis().Eval(ctx, apiMailRenewScript, 1, []string{LockKey}, []interface{}{token, LockTimeout}); err != nil {
+					g.Log().Error(ctx, "Failed to renew lock:", err)
+				}
 			case <-stopRenew:
 				return
 			}
@@ -186,7 +191,9 @@ func ProcessApiMailQueueWithLock(ctx context.Context) {
 
 	defer func() {
 		close(stopRenew)
-		g.Redis().Del(ctx, LockKey)
+		if _, err := g.Redis().Eval(ctx, apiMailUnlockScript, 1, []string{LockKey}, []interface{}{token}); err != nil {
+			g.Log().Error(ctx, "Failed to release lock:", err)
+		}
 	}()
 
 	// Process the email queue
@@ -331,8 +338,7 @@ func ProcessApiMailQueue(ctx context.Context) {
 func sendApiMailWithSender(ctx context.Context, apiTemplate *entity.ApiTemplates, subject string, content string, log ApiMailLog, sender *mail_service.EmailSender) error {
 	// generate message ID
 	messageId := "<" + log.MessageId + ">"
-	//baseURL := domains.GetBaseURLBySender(log.Addresser)
-	baseURL := domains.GetBaseURL()
+	baseURL := domains.GetBaseURLBySender(log.Addresser)
 	apiTemplate_id := apiTemplate.Id + 1000000000
 	mailTracker := maillog_stat.NewMailTracker(content, apiTemplate_id, messageId, log.Recipient, baseURL)
 	if apiTemplate.TrackOpen == 1 {
@@ -430,8 +436,7 @@ func sendApiMail(ctx context.Context, apiTemplate *entity.ApiTemplates, subject 
 	messageId := "<" + log.MessageId + ">"
 
 	// add 1 billion to prevent conflict with marketing task id
-	//baseURL := domains.GetBaseURLBySender(log.Addresser)
-	baseURL := domains.GetBaseURL()
+	baseURL := domains.GetBaseURLBySender(log.Addresser)
 	apiTemplate_id := apiTemplate.Id + 1000000000
 	mailTracker := maillog_stat.NewMailTracker(content, apiTemplate_id, messageId, log.Recipient, baseURL)
 	mailTracker.TrackLinks()
@@ -487,7 +492,7 @@ func processMailContentAndSubject(ctx context.Context, content, subject string, 
 			content = public.AddUnsubscribeButton(content)
 		}
 
-		domain := domains.GetBaseURL()
+		domain := domains.GetBaseURLBySender(log.Addresser)
 
 		jwtToken, _ := GenerateUnsubscribeJWT(log.Recipient, apiTemplate.TemplateId, apiTemplate.Id, contact.GroupId)
 		var unsubscribeJumpURL string
