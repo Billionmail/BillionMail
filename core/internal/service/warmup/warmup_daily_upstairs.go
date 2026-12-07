@@ -12,7 +12,31 @@ const (
 	// dailyIncreaseFactor is the factor used for sending volume growth after the initial plan.
 	// 1.3 means a 30% increase per day.
 	dailyIncreaseFactor = 1.3
+
+	// maxWarmupLimit caps the post-schedule growth curve.
+	//
+	// dailyIncreaseFactor compounds once per day with no upper bound, so
+	// base * pow(1.3, daysAfterSchedule) passes the int64 range about 132 days
+	// after the schedule ends. Converting an out-of-range float64 to int is
+	// implementation-defined in Go; on amd64 it yields a large negative number,
+	// which the rate limiter reads as "no sends allowed", so a long-warmed IP
+	// silently stops sending for good. An IP warmed this long is fully warmed:
+	// cap the limit instead of overflowing.
+	maxWarmupLimit = math.MaxInt32
 )
+
+// scaleWarmupLimit grows base by dailyIncreaseFactor once per day, capped at
+// maxWarmupLimit so the result never overflows int.
+func scaleWarmupLimit(base int, daysAfterSchedule int64) int {
+	scaled := float64(base) * math.Pow(dailyIncreaseFactor, float64(daysAfterSchedule))
+	if math.IsNaN(scaled) || scaled > float64(maxWarmupLimit) {
+		return maxWarmupLimit
+	}
+	if scaled < 0 {
+		return 0
+	}
+	return int(scaled)
+}
 
 // WarmupStep defines the sending limits for a specific day in the warmup schedule.
 type WarmupStep struct {
@@ -80,8 +104,8 @@ func (s *WarmupDailyUpstairsService) GetSendingLimits(ctx context.Context, sende
 		lastStep := warmupSchedule[scheduleLen-1]
 		daysAfterSchedule := daysSinceWarmupStart - int64(scheduleLen)
 
-		dailyLimit = int(float64(lastStep.DailyLimit) * math.Pow(dailyIncreaseFactor, float64(daysAfterSchedule)))
-		hourlyLimit = int(float64(lastStep.HourlyLimit) * math.Pow(dailyIncreaseFactor, float64(daysAfterSchedule)))
+		dailyLimit = scaleWarmupLimit(lastStep.DailyLimit, daysAfterSchedule)
+		hourlyLimit = scaleWarmupLimit(lastStep.HourlyLimit, daysAfterSchedule)
 		g.Log().Debugf(ctx, "GetSendingLimits: IP %s is on day %d of warmup. Calculating limits with growth factor: Daily=%d, Hourly=%d", senderIp, daysSinceWarmupStart, dailyLimit, hourlyLimit)
 	}
 
