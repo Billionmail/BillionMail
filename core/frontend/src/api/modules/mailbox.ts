@@ -14,11 +14,13 @@ export const getMailboxList = (params: {
 
 type MailboxParams = {
 	full_name: string
+	local_part?: string
 	domain: string
 	password: string
 	active: number
 	isAdmin: number
 	quota: number
+	quota_active?: number
 }
 
 export const createMailbox = (params: MailboxParams) => {
