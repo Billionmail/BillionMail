@@ -76,6 +76,18 @@ func TestGenerateRandomPassword(t *testing.T) {
 	}
 }
 
+// Fixes #350: batch-created mailboxes must get passwords that meet the
+// mailbox password rule (at least one uppercase, one lowercase and one digit).
+func TestGenerateRandomPasswordDefaultCharsetIsComplex(t *testing.T) {
+	for i := 0; i < 2000; i++ {
+		pw := generateRandomPassword("", 8)
+		require.Len(t, pw, 8)
+		require.Regexp(t, `[A-Z]`, pw, "password %q has no uppercase letter", pw)
+		require.Regexp(t, `[a-z]`, pw, "password %q has no lowercase letter", pw)
+		require.Regexp(t, `[0-9]`, pw, "password %q has no digit", pw)
+	}
+}
+
 func TestShouldSkipAlert(t *testing.T) {
 	// Reset cache
 	quotaAlertCache = sync.Map{}
