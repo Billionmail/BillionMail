@@ -53,6 +53,7 @@ import { useCopy } from '@/hooks/useCopy'
 import { useDataTable } from '@/hooks/useDataTable'
 import { deleteMailbox, getMailboxList, updateMailbox } from '@/api/modules/mailbox'
 import { MailBox, MailBoxParams } from './interface'
+import { getStatusUpdateParams } from './utils'
 
 import TablePassword from '@/components/base/bt-table-password/index.vue'
 import DomainSelect from './components/DomainSelect.vue'
@@ -241,14 +242,7 @@ const handleAdd = () => {
 }
 
 const handleStatusChange = async (row: MailBox, val: number) => {
-	await updateMailbox({
-		full_name: row.full_name,
-		domain: row.domain,
-		password: row.password,
-		quota: row.quota,
-		isAdmin: row.is_admin,
-		active: val,
-	})
+	await updateMailbox(getStatusUpdateParams(row, val))
 	row.active = val
 }
 
