@@ -229,13 +229,35 @@ func PasswdMD5Crypt(ctx context.Context, password string) (string, error) {
 	return result, nil
 }
 
+// generateRandomPassword returns a random password of the given length.
+// With the default charset it always contains at least one lowercase letter,
+// one uppercase letter and one digit (when length >= 3), matching the
+// mailbox password rule enforced by the UI.
 func generateRandomPassword(charset string, length int) string {
-	if charset == "" {
-		charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	}
 	password := make([]byte, length)
+	if charset != "" {
+		for i := range password {
+			password[i] = charset[rand.Intn(len(charset))]
+		}
+		return string(password)
+	}
+
+	const (
+		lower  = "abcdefghijklmnopqrstuvwxyz"
+		upper  = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+		digits = "0123456789"
+	)
+	all := lower + upper + digits
 	for i := range password {
-		password[i] = charset[rand.Intn(len(charset))]
+		password[i] = all[rand.Intn(len(all))]
+	}
+	if length >= 3 {
+		password[0] = lower[rand.Intn(len(lower))]
+		password[1] = upper[rand.Intn(len(upper))]
+		password[2] = digits[rand.Intn(len(digits))]
+		rand.Shuffle(length, func(i, j int) {
+			password[i], password[j] = password[j], password[i]
+		})
 	}
 	return string(password)
 }
