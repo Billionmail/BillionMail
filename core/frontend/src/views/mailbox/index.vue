@@ -35,6 +35,7 @@
 				<bt-table-page v-bind="pageProps" @refresh="fetchTable"> </bt-table-page>
 			</template>
 			<template #modal>
+				<device-setup ref="setupRef" />
 				<form-modal></form-modal>
 				<batch-add-modal ref="batchAddRef" @refresh="fetchTable"></batch-add-modal>
 				<import-modal ref="importRef" @refresh="fetchTable"></import-modal>
@@ -55,6 +56,7 @@ import { deleteMailbox, getMailboxList, updateMailbox } from '@/api/modules/mail
 import { MailBox, MailBoxParams } from './interface'
 
 import TablePassword from '@/components/base/bt-table-password/index.vue'
+import DeviceSetup from './components/DeviceSetup.vue'
 import DomainSelect from './components/DomainSelect.vue'
 import MailboxForm from './components/MailboxForm.vue'
 import BatchAddModal from './components/MailboxBatchAdd.vue'
@@ -79,6 +81,7 @@ const handleImport = () => {
 	importRef.value?.open()
 }
 
+const setupRef = useTemplateRef('setupRef')
 const exportRef = useTemplateRef('exportRef')
 
 const handleExport = () => {
@@ -203,9 +206,12 @@ const columns = ref<DataTableColumns<MailBox>>([
 		title: t('common.columns.actions'),
 		key: 'actions',
 		align: 'right',
-		width: 120,
+		width: 240,
 		render: row => (
 			<NFlex inline={true}>
+				<NButton type="primary" text={true} onClick={() => setupRef.value?.open(row)}>
+					{t('mailbox.setup.title')}
+				</NButton>
 				<NButton
 					type="primary"
 					text={true}

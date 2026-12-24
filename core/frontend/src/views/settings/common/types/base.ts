@@ -34,6 +34,7 @@ export interface SystemInfo {
 		id: number
 		ip: string
 	}>
+	mail_ports?: { imaps: number; submission: number }
 	manage_ports: {
 		http: number
 		https: number
