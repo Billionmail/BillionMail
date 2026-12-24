@@ -34,6 +34,9 @@ export const useSettingsStore = defineStore('SettingsCommonStore', () => {
 
 	const currentDomain = ref('')
 
+	// Keep public mail ports available after the settings form resets.
+	const mailPorts = ref<SystemInfo['mail_ports']>()
+
 	const currentPort = ref('')
 
 	const portCommand = ref('')
@@ -94,6 +97,7 @@ export const useSettingsStore = defineStore('SettingsCommonStore', () => {
 	const getCommonConfig = async () => {
 		const res = await getSystemConfig()
 		if (isObject<SystemInfo>(res)) {
+			mailPorts.value = res.mail_ports
 			currentUsername.value = res.admin_username
 			currentPath.value = res.safe_path
 			currentDomain.value = res.billionmail_hostname
@@ -174,6 +178,7 @@ export const useSettingsStore = defineStore('SettingsCommonStore', () => {
 		networkForm,
 		sslInfo,
 		currentDomain,
+		mailPorts,
 		currentPort,
 		portCommand,
 		currentTime,

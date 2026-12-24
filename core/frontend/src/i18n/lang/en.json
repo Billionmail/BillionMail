@@ -1136,6 +1136,16 @@
 		}
 	},
 	"mailbox": {
+		"setup": {
+			"title": "Device setup",
+			"host": "Mail server",
+			"include": "Include password",
+			"warning": "The file will contain your password in plain text. Delete it after setup.",
+			"prompt": "Your device will ask for the mailbox password.",
+			"windows": "In Outlook, add an account and choose IMAP under advanced setup. Enter the servers and ports above. Enable SMTP authentication with the same username and password.",
+			"android": "In Gmail, choose Add another account → Other → Manual setup → Personal (IMAP). Use the settings above and sign in to SMTP with the same credentials.",
+			"error": "Download failed. For Apple profiles, open this page over HTTPS and try again."
+		},
 		"title": "Mailbox Management",
 		"actions": {
 			"add": "Add Mailbox",
